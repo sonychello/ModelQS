@@ -1,0 +1,10 @@
+package org.example.simulation;
+
+public enum ObservedEventType {
+    CREATION_REQUEST,
+    REJECT_REQUEST,
+    SELECT_REQUEST_FOR_SERVICE,
+    START_REQUEST_SERVICE,
+    END_REQUEST_SERVICE,
+    PLACING_REQUEST_INTO_BUFFER
+}
