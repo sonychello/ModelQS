@@ -13,6 +13,7 @@ public class SimulationMonitor {
     private ControlCenter controlCenter;
     private final Queue<ObservedEvent> calendar =  new ArrayDeque<>();
     private double totalModelingTime;
+    private int totalGeneratedRequests = 0;
 
     private static class SourceStatistics {
         int generatedRequests;
@@ -85,17 +86,11 @@ public class SimulationMonitor {
     public void registerEvent(ObservedEvent event) {
         calendar.add(event);
 
-//        System.out.printf(
-//                "[%8.3f] %-30s | Component: %-25s | Request: %s%n",
-//                event.time(),
-//                event.type(),
-//                getComponentName(event.component()),
-//                event.request() == null ? "—" : event.request().getId()
-//        );
-
         switch (event.type()) {
-            case CREATION_REQUEST ->
+            case CREATION_REQUEST -> {
                     sourceStatistics.get((Source) event.component()).generatedRequests++;
+                    totalGeneratedRequests++;
+            }
 
             case REJECT_REQUEST ->
                     sourceStatistics.get(Objects.requireNonNull(event.request()).getSource()).rejectedRequests++;
@@ -115,7 +110,6 @@ public class SimulationMonitor {
                 double serviceTime =
                         request.getServiceEndTime() - request.getServiceStartTime();
 
-                statistics.servicedRequests++;
 
                 statistics.totalBufferWaitingTime += bufferWaitingTime;
                 statistics.totalServiceTime += serviceTime;
@@ -218,6 +212,66 @@ public class SimulationMonitor {
 
     public void setTotalModelingTime(double time) {
         totalModelingTime = time;
+    }
+
+
+    public SimulationResult getResult(SimulationConfig config) {
+
+        int totalGenerated = 0;
+        int totalRejected = 0;
+        int totalServiced = 0;
+
+        double totalBufferWaitingTime = 0;
+        double totalServiceTime = 0;
+
+        // Собираем общую статистику источников
+        for (SourceStatistics statistics : sourceStatistics.values()) {
+            totalGenerated += statistics.generatedRequests;
+            totalRejected += statistics.rejectedRequests;
+            totalServiced += statistics.servicedRequests;
+
+            totalBufferWaitingTime += statistics.totalBufferWaitingTime;
+            totalServiceTime += statistics.totalServiceTime;
+        }
+
+        double rejectionProbability = totalGenerated == 0
+                ? 0
+                : (double) totalRejected / totalGenerated;
+
+        double averageSystemTime = totalServiced == 0
+                ? 0
+                : (totalBufferWaitingTime + totalServiceTime) / totalServiced;
+
+        // Рассчитываем среднюю загрузку приборов
+        double totalUtilization = 0;
+
+        for (Device device : devices) {
+            totalUtilization += totalModelingTime == 0
+                    ? 0
+                    : deviceBusyTime.get(device) / totalModelingTime;
+        }
+
+        double averageDeviceUtilization = devices.isEmpty()
+                ? 0
+                : totalUtilization / devices.size();
+
+        return new SimulationResult(
+                config,
+                rejectionProbability,
+                averageSystemTime,
+                averageDeviceUtilization,
+                totalModelingTime
+        );
+    }
+
+
+    public int getTotalGeneratedRequests() {
+        return totalGeneratedRequests;
+    }
+
+
+    public List<ObservedEvent> getObservedEvents() {
+        return new ArrayList<>(calendar);
     }
 
 
